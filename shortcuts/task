@@ -1,0 +1,28 @@
+#!/bin/bash
+# Task Capture — quickly define and structure a development task
+#
+# Usage:
+#   ./shortcuts/task "Add retry logic to payment service"
+#   ./shortcuts/task                    # interactive mode
+#
+# Creates:
+#   tasks/todo.md          — appends structured task entry
+#   tasks/analysis-*.md    — detailed analysis document (mini-PRD)
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROMPT_FILE="$SCRIPT_DIR/capture-task.md"
+
+if [ ! -f "$PROMPT_FILE" ]; then
+  echo "Error: capture-task.md not found at $PROMPT_FILE"
+  exit 1
+fi
+
+PROMPT=$(cat "$PROMPT_FILE")
+
+if [ -n "$1" ]; then
+  PROMPT="$PROMPT
+
+TASK: $*"
+fi
+
+claude -p "$PROMPT" --allowedTools "Read,Write,Edit,Bash,Glob,Grep"

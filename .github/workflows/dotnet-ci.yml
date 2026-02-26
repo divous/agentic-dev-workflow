@@ -1,0 +1,92 @@
+# .NET / C# CI Pipeline
+# Copy this file to your project's .github/workflows/ directory.
+# Adjust .NET version, solution path, and analysis steps as needed.
+
+name: .NET CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        dotnet-version: ['8.0.x', '9.0.x']
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET ${{ matrix.dotnet-version }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ matrix.dotnet-version }}
+
+      # ── Restore ────────────────────────────────────────
+      - name: Restore dependencies
+        run: dotnet restore
+
+      # ── Build ──────────────────────────────────────────
+      - name: Build
+        run: dotnet build --no-restore --configuration Release
+
+      # ── Unit Tests ─────────────────────────────────────
+      - name: Run tests
+        run: >
+          dotnet test
+          --no-build
+          --configuration Release
+          --logger "trx;LogFileName=test-results.trx"
+          --collect:"XPlat Code Coverage"
+          --results-directory ./test-results
+
+      - name: Publish test results
+        uses: dorny/test-reporter@v1
+        if: always()
+        with:
+          name: xUnit Results (.NET ${{ matrix.dotnet-version }})
+          path: '**/*.trx'
+          reporter: dotnet-trx
+
+      # ── Coverage ───────────────────────────────────────
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: coverage-report-dotnet-${{ matrix.dotnet-version }}
+          path: '**/coverage.cobertura.xml'
+          retention-days: 7
+
+      # ── Static Analysis ────────────────────────────────
+      - name: Run code analysis
+        run: >
+          dotnet build
+          --no-restore
+          --configuration Release
+          /p:EnforceCodeStyleInBuild=true
+          /p:TreatWarningsAsErrors=false
+        continue-on-error: true
+
+      # ── Vulnerability Scan ─────────────────────────────
+      - name: NuGet vulnerability audit
+        run: dotnet list package --vulnerable --include-transitive
+        continue-on-error: true
+
+      # ── Security Audit ─────────────────────────────────
+      - name: dotnet security audit
+        run: dotnet list package --deprecated
+        continue-on-error: true
